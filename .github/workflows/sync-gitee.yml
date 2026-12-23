@@ -1,0 +1,57 @@
+# 将本仓库镜像到 Gitee。
+#
+# 配置：
+#   Secrets:
+#     GITEE_USERNAME  Gitee 用户名
+#     GITEE_TOKEN     Gitee 私人令牌（至少 projects 权限）
+#     GITEE_OWNER     可选，Gitee 目标空间，默认 Gitee 用户名
+#     GITEE_REPO      可选，Gitee 目标仓库名，默认当前 GitHub 仓库名
+#   Variables:
+#     GITEE_PRIVATE   可选，auto / true / false，默认跟随源仓库可见性
+#
+# 具体实现见 .github/actions/sync-to-gitee/。
+
+name: Sync to Gitee
+
+on:
+  push:
+  delete:
+  workflow_dispatch:
+    inputs:
+      prune:
+        description: '删除 Gitee 上多出的分支和标签（精确镜像，谨慎使用）'
+        required: false
+        default: false
+        type: boolean
+  schedule:
+    - cron: '17 3 * * *'
+
+concurrency:
+  group: sync-to-gitee
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    name: Mirror GitHub to Gitee
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout action
+        uses: actions/checkout@v4
+        with:
+          # delete 事件下 github.ref 指向已删除的分支/标签，必须切到默认分支。
+          ref: ${{ github.event_name == 'delete' && github.event.repository.default_branch || github.ref }}
+
+      - name: Sync to Gitee
+        uses: ./.github/actions/sync-to-gitee
+        with:
+          gitee-username: ${{ secrets.GITEE_USERNAME }}
+          gitee-token: ${{ secrets.GITEE_TOKEN }}
+          gitee-owner: ${{ secrets.GITEE_OWNER }}
+          gitee-repo: ${{ secrets.GITEE_REPO }}
+          gitee-private: ${{ vars.GITEE_PRIVATE || 'auto' }}
+          prune: ${{ inputs.prune || 'false' }}
